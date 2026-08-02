@@ -1,0 +1,25 @@
+{
+  "name": "ia-booth-daemon",
+  "version": "2.0.0",
+  "description": "Universal Photobooth, Audio Guestbook & Video Guestbook Local Daemon",
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": {
+    "dev": "bun --watch src/index.ts",
+    "start": "bun run src/index.ts",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@sanity/client": "^6.28.2",
+    "chokidar": "^4.0.3",
+    "dotenv": "^16.4.7",
+    "minimist": "^1.2.8",
+    "sharp": "^0.33.5",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "@types/minimist": "^1.2.5",
+    "@types/ws": "^8.5.14"
+  }
+}

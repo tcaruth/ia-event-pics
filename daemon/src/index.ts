@@ -1,0 +1,154 @@
+import dotenv from 'dotenv';
+import minimist from 'minimist';
+import { createClient } from '@sanity/client';
+import type { BoothState, BoothMode } from './hal/types.js';
+import { MockCameraDriver, LibcameraDriver } from './hal/camera/libcamera.js';
+import { MockAudioDriver, AlsaAudioDriver } from './hal/audio/alsa.js';
+import { UniversalInputDriver } from './hal/gpio/keyboard-gpio.js';
+import { BoothWebSocketServer } from './server/websocket.js';
+
+dotenv.config();
+
+const args = minimist(process.argv.slice(2));
+const eventSlug = args.event || args.e || 'default-event';
+const boothName = args.photobooth || args.p || 'booth-1';
+const isMock = args.mock || false;
+
+const SANITY_PROJECT_ID = process.env.SANITY_PROJECT_ID || process.env.VITE_SANITY_PROJECT_ID;
+const SANITY_DATASET = process.env.SANITY_DATASET || process.env.VITE_SANITY_DATASET || 'production';
+const SANITY_API_TOKEN = process.env.SANITY_API_TOKEN;
+
+console.log(`===================================================`);
+console.log(` Universal Event Capture Platform Daemon v2.0`);
+console.log(` Event Target: ${eventSlug} | Booth: ${boothName}`);
+console.log(` Mode: ${isMock ? 'MOCK / DEV' : 'HARDWARE'}`);
+console.log(`===================================================`);
+
+// Initial State
+let currentState: BoothState = {
+  mode: 'photo',
+  status: 'idle',
+  activeEventSlug: eventSlug,
+  eventTitle: 'Loading Event...',
+  colors: {
+    primary: '#0153A4',
+    secondary: '#fe6100',
+    surface: '#000000',
+    surfaceText: '#ffffff',
+  },
+};
+
+// Initialize WebSocket IPC Server
+const wsServer = new BoothWebSocketServer(currentState, 8080);
+
+// Initialize HAL Drivers
+const camera = isMock ? new MockCameraDriver() : new LibcameraDriver();
+const audio = isMock ? new MockAudioDriver() : new AlsaAudioDriver();
+const inputs = new UniversalInputDriver();
+
+async function main() {
+  await camera.init();
+  await audio.init();
+  await inputs.init();
+
+  // If Sanity credentials exist, sync event details
+  if (SANITY_PROJECT_ID && SANITY_API_TOKEN) {
+    const sanity = createClient({
+      projectId: SANITY_PROJECT_ID,
+      dataset: SANITY_DATASET,
+      token: SANITY_API_TOKEN,
+      useCdn: false,
+      apiVersion: '2023-05-03',
+    });
+
+    try {
+      console.log(`[Sanity] Fetching event configuration for slug "${eventSlug}"...`);
+      const eventData = await sanity.fetch(
+        `*[_type == "event" && slug.current == $slug][0]{
+          _id,
+          title,
+          boothMode,
+          colors,
+          "overlayUrl": overlay.asset->url,
+          "audioGreetingUrl": audioGreeting.asset->url,
+          videoDurationMode
+        }`,
+        { slug: eventSlug }
+      );
+
+      if (eventData) {
+        console.log(`[Sanity] Active Event: "${eventData.title}" | Mode: ${eventData.boothMode || 'photo'}`);
+        currentState = {
+          ...currentState,
+          eventTitle: eventData.title || currentState.eventTitle,
+          mode: (eventData.boothMode as BoothMode) || 'photo',
+          colors: eventData.colors || currentState.colors,
+          overlayUrl: eventData.overlayUrl,
+          audioGreetingUrl: eventData.audioGreetingUrl,
+          videoDurationMode: eventData.videoDurationMode || 'fixed_60',
+        };
+        wsServer.updateState(currentState);
+      }
+    } catch (err) {
+      console.warn('[Sanity] Error fetching event details, using default state:', err);
+    }
+  }
+
+  // Register Input Triggers
+  inputs.on('picture_trigger', () => handlePictureTrigger());
+  inputs.on('hook_off', () => handleHookOff());
+  inputs.on('hook_on', () => handleHookOn());
+
+  console.log('[Daemon] Ready and listening for triggers!');
+}
+
+async function handlePictureTrigger() {
+  if (currentState.status !== 'idle') return;
+
+  console.log('[Daemon] Picture trigger received!');
+  wsServer.updateState({ status: 'countdown' });
+
+  // Simulate countdown & photo sequence
+  setTimeout(async () => {
+    wsServer.updateState({ status: 'recording' });
+    const photoPath = `./captures/${Date.now()}.jpg`;
+    await camera.capturePhoto(photoPath);
+
+    wsServer.updateState({
+      status: 'display',
+      latestCaptureUrl: photoPath,
+      latestQrUrl: `https://iaevent.pics/${currentState.activeEventSlug}`,
+    });
+
+    // Reset to idle after 10 seconds
+    setTimeout(() => {
+      wsServer.updateState({ status: 'idle' });
+    }, 10000);
+  }, 3000);
+}
+
+async function handleHookOff() {
+  if (currentState.mode !== 'audio' || currentState.status !== 'idle') return;
+
+  console.log('[Daemon] Payphone Handset Off-Hook!');
+  wsServer.updateState({ status: 'recording' });
+
+  if (currentState.audioGreetingUrl) {
+    await audio.playGreeting(currentState.audioGreetingUrl);
+  }
+
+  await audio.startRecording({ outputPath: `./captures/audio_${Date.now()}.wav` });
+}
+
+async function handleHookOn() {
+  if (currentState.mode !== 'audio' || currentState.status !== 'recording') return;
+
+  console.log('[Daemon] Payphone Handset On-Hook!');
+  wsServer.updateState({ status: 'processing' });
+  const recordedPath = await audio.stopRecording();
+  console.log('[Daemon] Saved audio recording:', recordedPath);
+
+  wsServer.updateState({ status: 'idle' });
+}
+
+main().catch(console.error);

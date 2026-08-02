@@ -162,8 +162,50 @@ export default defineType({
       }
     }),
     defineField({
+      name: 'boothMode',
+      title: 'Booth Mode',
+      type: 'string',
+      options: {
+        list: [
+          { title: 'Photo Booth', value: 'photo' },
+          { title: 'Audio Guestbook', value: 'audio' },
+          { title: 'Video Guestbook', value: 'video' },
+        ],
+        layout: 'radio',
+      },
+      initialValue: 'photo',
+      group: 'event',
+      description: 'The operating mode for the physical booth hardware.',
+    }),
+    defineField({
+      name: 'audioGreeting',
+      title: 'Audio Guestbook Greeting Prompt',
+      type: 'file',
+      description: 'Audio file (MP3/WAV) played to guests when they pick up the payphone handset.',
+      group: 'event',
+      options: {
+        accept: 'audio/*',
+      },
+      hidden: ({ document }) => document?.boothMode !== 'audio',
+    }),
+    defineField({
+      name: 'videoDurationMode',
+      title: 'Video Duration Mode',
+      type: 'string',
+      options: {
+        list: [
+          { title: '60 Seconds Fixed (Countdown)', value: 'fixed_60' },
+          { title: 'Unlimited (Count-up with 60s pulse indicator)', value: 'unlimited' },
+        ],
+        layout: 'radio',
+      },
+      initialValue: 'fixed_60',
+      group: 'event',
+      hidden: ({ document }) => document?.boothMode !== 'video',
+    }),
+    defineField({
       name: 'gallery',
-      title: 'Image Gallery',
+      title: 'Media Gallery',
       group: 'event',
       type: 'array',
       of: [
@@ -182,7 +224,40 @@ export default defineType({
               name: 'created',
               type: 'datetime',
               title: 'Created At',
-            }
+            },
+            {
+              name: 'mediaType',
+              type: 'string',
+              title: 'Media Type',
+              options: {
+                list: [
+                  { title: 'Photo', value: 'photo' },
+                  { title: 'Audio Voicemail', value: 'audio' },
+                  { title: 'Video Message', value: 'video' },
+                ],
+              },
+              initialValue: 'photo',
+            },
+            {
+              name: 'videoUrl',
+              type: 'url',
+              title: 'Video MP4 Asset URL',
+            },
+            {
+              name: 'audioUrl',
+              type: 'url',
+              title: 'Audio WAV/MP3 Asset URL',
+            },
+            {
+              name: 'waveformUrl',
+              type: 'url',
+              title: 'Audio Waveform MP4 Asset URL',
+            },
+            {
+              name: 'duration',
+              type: 'number',
+              title: 'Recording Duration (seconds)',
+            },
           ],
         },
       ],
