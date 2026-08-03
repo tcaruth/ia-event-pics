@@ -213,19 +213,54 @@ export default defineType({
       hidden: ({ document }) => document?.boothMode !== 'video' || document?.videoDurationMode !== 'set_duration',
     }),
     defineField({
-      name: 'videoSubmitMode',
-      title: 'Video Submit Mode',
+      name: 'galleryFilterMode',
+      title: 'Gallery Filter Mode',
       type: 'string',
       options: {
         list: [
-          { title: 'Review & Re-record Screen', value: 'review' },
-          { title: 'Auto-Submit Instantly', value: 'auto' },
+          { title: 'Category Filter Tabs (Photos / Voicemails / Videos)', value: 'tabs' },
+          { title: 'Single Unified Feed', value: 'feed' },
         ],
         layout: 'radio',
       },
-      initialValue: 'review',
+      initialValue: 'tabs',
       group: 'event',
-      hidden: ({ document }) => document?.boothMode !== 'video',
+    }),
+    defineField({
+      name: 'gallerySortOrder',
+      title: 'Gallery Sort Order',
+      type: 'string',
+      options: {
+        list: [
+          { title: 'Newest First (Recommended)', value: 'newest_first' },
+          { title: 'Oldest First (Chronological)', value: 'oldest_first' },
+        ],
+        layout: 'radio',
+      },
+      initialValue: 'newest_first',
+      group: 'event',
+    }),
+    defineField({
+      name: 'audioPrivacyMode',
+      title: 'Audio Voicemail Privacy Mode',
+      type: 'string',
+      options: {
+        list: [
+          { title: 'Public in Gallery (Playable by Attendees)', value: 'public' },
+          { title: 'Host-Only (Playable only in Admin Dashboard)', value: 'host_only' },
+        ],
+        layout: 'radio',
+      },
+      initialValue: 'public',
+      group: 'event',
+    }),
+    defineField({
+      name: 'slideshowIntervalSeconds',
+      title: 'Venue Projector Slideshow Rotation Speed (seconds)',
+      type: 'number',
+      initialValue: 6,
+      description: 'Rotation speed for DJ/Venue projector slideshow display.',
+      group: 'event',
     }),
     defineField({
       name: 'gallery',

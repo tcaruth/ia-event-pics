@@ -1,119 +1,123 @@
 <script>
-  const galleryItems = [
-    {
-      id: 'weddings',
-      src: '/images/gallery_weddings.jpg',
-      alt: 'Wedding Reception Photobooth',
-      title: 'Weddings',
-      category: 'Weddings',
-      description: 'Elegant setups with custom print borders matching your wedding theme.'
-    },
-    {
-      id: 'corporate',
-      src: '/images/gallery_corporate.jpg',
-      alt: 'Corporate Gala Photobooth',
-      title: 'Corporate Galas',
-      category: 'Corporate',
-      description: 'Professional branded photo experiences for team galas and launches.'
-    },
-    {
-      id: 'birthdays',
-      src: '/images/gallery_birthdays.jpg',
-      alt: 'Birthday Party Photobooth',
-      title: 'Birthdays',
-      category: 'Birthdays',
-      description: 'Fun props, vivid lighting, and instant memories for all ages.'
-    },
-    {
-      id: 'special',
-      src: '/images/gallery_special.jpg',
-      alt: 'Festival and Special Occasion Photobooth',
-      title: 'Special Occasions',
-      category: 'Special Occasions',
-      description: 'High-volume instant capturing for festivals, anniversaries, and proms.'
-    }
-  ];
+  let {
+    items = [],
+    eventTitle = 'Event Gallery',
+    filterMode = 'tabs',
+    sortOrder = 'newest_first',
+    audioPrivacyMode = 'public'
+  } = $props();
 
   let selectedCategory = $state('All');
-  /** @type {typeof galleryItems[0] | null} */
+  let autoRefresh = $state(false);
   let activeLightboxItem = $state(null);
+  let activeVideoModalItem = $state(null);
 
-  let filteredItems = $derived(
-    selectedCategory === 'All'
-      ? galleryItems
-      : galleryItems.filter((item) => item.category === selectedCategory)
-  );
+  // Compute available categories with non-empty items
+  let availableCategories = $derived.by(() => {
+    const cats = new Set();
+    items.forEach((item) => {
+      const type = item.mediaType || 'photo';
+      if (type === 'photo') cats.add('Photos');
+      if (type === 'audio' && audioPrivacyMode === 'public') cats.add('Audio Voicemails');
+      if (type === 'video') cats.add('Video Messages');
+    });
+    return Array.from(cats);
+  });
 
-  function openLightbox(item) {
-    activeLightboxItem = item;
+  // Filter items
+  let filteredItems = $derived.by(() => {
+    let list = [...items];
+
+    // Filter audio privacy
+    if (audioPrivacyMode === 'host_only') {
+      list = list.filter((i) => (i.mediaType || 'photo') !== 'audio');
+    }
+
+    // Filter by category tab
+    if (selectedCategory === 'Photos') {
+      list = list.filter((i) => (i.mediaType || 'photo') === 'photo');
+    } else if (selectedCategory === 'Audio Voicemails') {
+      list = list.filter((i) => i.mediaType === 'audio');
+    } else if (selectedCategory === 'Video Messages') {
+      list = list.filter((i) => i.mediaType === 'video');
+    }
+
+    // Sort order
+    if (sortOrder === 'newest_first') {
+      list.sort((a, b) => new Date(b.created || 0).getTime() - new Date(a.created || 0).getTime());
+    } else {
+      list.sort((a, b) => new Date(a.created || 0).getTime() - new Date(b.created || 0).getTime());
+    }
+
+    return list;
+  });
+
+  function openItem(item) {
+    if (item.mediaType === 'video') {
+      activeVideoModalItem = item;
+    } else {
+      activeLightboxItem = item;
+    }
   }
 
-  function closeLightbox() {
+  function closeModals() {
     activeLightboxItem = null;
-  }
-
-  function nextImage() {
-    if (!activeLightboxItem) return;
-    const idx = galleryItems.findIndex((i) => i.id === activeLightboxItem?.id);
-    const nextIdx = (idx + 1) % galleryItems.length;
-    activeLightboxItem = galleryItems[nextIdx];
-  }
-
-  function prevImage() {
-    if (!activeLightboxItem) return;
-    const idx = galleryItems.findIndex((i) => i.id === activeLightboxItem?.id);
-    const prevIdx = (idx - 1 + galleryItems.length) % galleryItems.length;
-    activeLightboxItem = galleryItems[prevIdx];
-  }
-
-  function handleKeydown(e) {
-    if (e.key === 'Escape') closeLightbox();
-    if (e.key === 'ArrowRight') nextImage();
-    if (e.key === 'ArrowLeft') prevImage();
+    activeVideoModalItem = null;
   }
 </script>
-
-<svelte:window onkeydown={handleKeydown} />
 
 <section class="gallery" id="gallery">
   <div class="container">
     <div class="header">
       <div>
-        <h2 class="title">Perfect for Any Occasion</h2>
-        <p class="subtitle">
-          From intimate birthday gatherings in Waterloo to large-scale corporate galas across the Cedar Valley, our photobooths bring non-stop fun.
-        </p>
+        <h2 class="title">{eventTitle}</h2>
+        <p class="subtitle">Scan QR code or refresh to see real-time event captures!</p>
       </div>
 
-      <div class="category-tabs">
-        <button
-          class="tab"
-          class:active={selectedCategory === 'All'}
-          onclick={() => (selectedCategory = 'All')}
-        >
-          All
-        </button>
-        {#each ['Weddings', 'Corporate', 'Birthdays', 'Special Occasions'] as cat}
+      <!-- Hide category filter tabs if only 1 category exists or filterMode is feed -->
+      {#if filterMode === 'tabs' && availableCategories.length > 1}
+        <div class="category-tabs">
           <button
             class="tab"
-            class:active={selectedCategory === cat}
-            onclick={() => (selectedCategory = cat)}
+            class:active={selectedCategory === 'All'}
+            onclick={() => (selectedCategory = 'All')}
           >
-            {cat}
+            All ({filteredItems.length})
           </button>
-        {/each}
-      </div>
+          {#each availableCategories as cat}
+            <button
+              class="tab"
+              class:active={selectedCategory === cat}
+              onclick={() => (selectedCategory = cat)}
+            >
+              {cat}
+            </button>
+          {/each}
+        </div>
+      {/if}
     </div>
 
     <div class="grid">
       {#each filteredItems as item}
-        <button class="gallery-item" onclick={() => openLightbox(item)} aria-label="View {item.title}">
-          <img src={item.src} alt={item.alt} class="image" loading="lazy" />
+        <button class="gallery-item" onclick={() => openItem(item)} aria-label="View {item.alt || 'capture'}">
+          {#if item.mediaType === 'video'}
+            <!-- Render Slingshot GIF preview if available, otherwise poster -->
+            <img src={item.waveformUrl || item.src} alt={item.alt} class="image" loading="lazy" />
+            <div class="media-icon-badge">🎥 SLINGSHOT</div>
+          {:else if item.mediaType === 'audio'}
+            <div class="audio-card">
+              <span class="audio-icon">🎙️</span>
+              <span class="audio-label">Voicemail</span>
+            </div>
+          {:else}
+            <img src={item.src} alt={item.alt} class="image" loading="lazy" />
+          {/if}
+
           <div class="overlay">
             <div class="overlay-content">
-              <span class="category-badge">{item.category}</span>
-              <span class="overlay-title">{item.title}</span>
-              <span class="click-hint">Click to expand <span class="material-symbols-outlined hint-icon">zoom_in</span></span>
+              <span class="category-badge">{item.mediaType || 'Photo'}</span>
+              <span class="overlay-title">{new Date(item.created || Date.now()).toLocaleTimeString()}</span>
+              <span class="click-hint">Tap to play / expand</span>
             </div>
           </div>
         </button>
@@ -122,35 +126,50 @@
   </div>
 </section>
 
+<!-- Lightbox Modal -->
 {#if activeLightboxItem}
-  <div class="lightbox-backdrop" onclick={closeLightbox} role="dialog" aria-modal="true">
+  <div class="lightbox-backdrop" onclick={closeModals} role="dialog" aria-modal="true">
     <div class="lightbox-modal" onclick={(e) => e.stopPropagation()} role="document">
-      <button class="close-button" onclick={closeLightbox} aria-label="Close preview">
-        <span class="material-symbols-outlined">close</span>
-      </button>
+      <button class="close-button" onclick={closeModals} aria-label="Close preview">✕</button>
 
       <div class="lightbox-content">
-        <img src={activeLightboxItem.src} alt={activeLightboxItem.alt} class="lightbox-img" />
-        <div class="lightbox-details">
-          <span class="category-badge">{activeLightboxItem.category}</span>
-          <h3>{activeLightboxItem.title}</h3>
-          <p>{activeLightboxItem.description}</p>
-        </div>
+        {#if activeLightboxItem.mediaType === 'audio'}
+          <div class="audio-player-modal">
+            <h3>🎙️ Audio Voicemail</h3>
+            <audio src={activeLightboxItem.audioUrl} controls autoplay class="modal-audio"></audio>
+            <a href={activeLightboxItem.audioUrl} download class="download-btn">DOWNLOAD WAV ⬇️</a>
+          </div>
+        {:else}
+          <img src={activeLightboxItem.src} alt={activeLightboxItem.alt} class="lightbox-img" />
+          <div class="lightbox-details">
+            <span class="category-badge">PHOTO</span>
+            <h3>{new Date(activeLightboxItem.created || Date.now()).toLocaleString()}</h3>
+            <a href={activeLightboxItem.src} download class="download-btn">DOWNLOAD PHOTO ⬇️</a>
+          </div>
+        {/if}
       </div>
+    </div>
+  </div>
+{/if}
 
-      <button class="nav-btn prev" onclick={prevImage} aria-label="Previous photo">
-        <span class="material-symbols-outlined">chevron_left</span>
-      </button>
-      <button class="nav-btn next" onclick={nextImage} aria-label="Next photo">
-        <span class="material-symbols-outlined">chevron_right</span>
-      </button>
+<!-- Video Modal -->
+{#if activeVideoModalItem}
+  <div class="lightbox-backdrop" onclick={closeModals} role="dialog" aria-modal="true">
+    <div class="lightbox-modal video-modal-size" onclick={(e) => e.stopPropagation()} role="document">
+      <button class="close-button" onclick={closeModals} aria-label="Close video">✕</button>
+      <video src={activeVideoModalItem.videoUrl} controls autoplay loop class="modal-video"></video>
+      <div class="lightbox-details">
+        <span class="category-badge">VIDEO MESSAGE</span>
+        <h3>{new Date(activeVideoModalItem.created || Date.now()).toLocaleString()}</h3>
+        <a href={activeVideoModalItem.videoUrl} download class="download-btn">DOWNLOAD MP4 ⬇️</a>
+      </div>
     </div>
   </div>
 {/if}
 
 <style>
   .gallery {
-    padding: 6rem 0;
+    padding: 4rem 0;
     color: var(--text-color);
   }
 
@@ -185,7 +204,6 @@
   .subtitle {
     font-size: 1.125rem;
     color: var(--text-muted);
-    max-width: 40rem;
   }
 
   .category-tabs {
@@ -215,20 +233,8 @@
 
   .grid {
     display: grid;
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
     gap: 1.5rem;
-  }
-
-  @media (min-width: 640px) {
-    .grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-
-  @media (min-width: 1024px) {
-    .grid {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
   }
 
   .gallery-item {
@@ -239,12 +245,8 @@
     border: none;
     padding: 0;
     cursor: pointer;
-    background-color: var(--surface-color);
+    background-color: #111827;
     box-shadow: var(--shadow-md);
-
-    &:focus-visible {
-      outline: 3px solid var(--primary);
-    }
   }
 
   .image {
@@ -258,33 +260,57 @@
     transform: scale(1.08);
   }
 
+  .media-icon-badge {
+    position: absolute;
+    top: 0.75rem;
+    right: 0.75rem;
+    background: rgba(0, 0, 0, 0.6);
+    backdrop-filter: blur(4px);
+    color: white;
+    font-size: 0.75rem;
+    font-weight: 800;
+    padding: 0.25rem 0.6rem;
+    border-radius: 9999px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+  }
+
+  .audio-card {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+    gap: 0.5rem;
+  }
+
+  .audio-icon {
+    font-size: 3rem;
+  }
+
+  .audio-label {
+    font-weight: 700;
+    color: #94a3b8;
+  }
+
   .overlay {
     position: absolute;
     inset: 0;
-    background: linear-gradient(to top, rgba(0, 0, 0, 0.85) 0%, rgba(0, 0, 0, 0.2) 60%, transparent 100%);
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.85) 0%, transparent 100%);
     opacity: 0;
     transition: opacity 0.3s ease;
     display: flex;
     align-items: flex-end;
-    padding: 1.5rem;
-    text-align: left;
+    padding: 1.25rem;
   }
 
   .gallery-item:hover .overlay {
     opacity: 1;
   }
 
-  .overlay-content {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-  }
-
   .category-badge {
-    display: inline-block;
-    align-self: flex-start;
-    background-color: rgba(255, 255, 255, 0.2);
-    backdrop-filter: blur(4px);
+    background: rgba(255, 255, 255, 0.2);
     color: white;
     font-size: 0.75rem;
     font-weight: 700;
@@ -295,24 +321,16 @@
 
   .overlay-title {
     color: white;
-    font-size: 1.25rem;
+    font-size: 1.125rem;
     font-weight: 800;
   }
 
   .click-hint {
-    color: rgba(255, 255, 255, 0.8);
-    font-size: 0.8125rem;
-    display: flex;
-    align-items: center;
-    gap: 0.25rem;
-    margin-top: 0.25rem;
+    color: #9ca3af;
+    font-size: 0.75rem;
   }
 
-  .hint-icon {
-    font-size: 1rem;
-  }
-
-  /* Lightbox Modal */
+  /* Lightbox / Video Modal */
   .lightbox-backdrop {
     position: fixed;
     inset: 0;
@@ -329,11 +347,10 @@
     position: relative;
     max-width: 50rem;
     width: 100%;
-    background-color: var(--card-bg);
+    background-color: #0f172a;
     border-radius: 1rem;
     overflow: hidden;
-    box-shadow: var(--shadow-xl);
-    border: 1px solid var(--border-color);
+    border: 1px solid rgba(255, 255, 255, 0.1);
   }
 
   .close-button {
@@ -346,86 +363,42 @@
     width: 2.5rem;
     height: 2.5rem;
     border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
     cursor: pointer;
     z-index: 10;
-    transition: background 0.2s;
-  }
-
-  .close-button:hover {
-    background: rgba(0, 0, 0, 0.8);
   }
 
   .lightbox-content {
     display: flex;
     flex-direction: column;
-
-    @media (min-width: 768px) {
-      flex-direction: row;
-    }
   }
 
-  .lightbox-img {
+  .lightbox-img, .modal-video {
     width: 100%;
     max-height: 28rem;
-    object-fit: cover;
-
-    @media (min-width: 768px) {
-      width: 60%;
-      max-height: 32rem;
-    }
+    object-fit: contain;
+    background: black;
   }
 
-  .lightbox-details {
+  .lightbox-details, .audio-player-modal {
     padding: 2rem;
     display: flex;
     flex-direction: column;
-    justify-content: center;
-
-    @media (min-width: 768px) {
-      width: 40%;
-    }
-
-    h3 {
-      font-size: 1.75rem;
-      font-weight: 800;
-      margin: 0.75rem 0 0.5rem;
-    }
-
-    p {
-      color: var(--text-muted);
-      line-height: 1.6;
-    }
+    gap: 1rem;
   }
 
-  .nav-btn {
-    position: absolute;
-    top: 50%;
-    transform: translateY(-50%);
-    background: rgba(0, 0, 0, 0.5);
+  .modal-audio {
+    width: 100%;
+  }
+
+  .download-btn {
+    display: inline-block;
+    padding: 0.75rem 1.5rem;
+    background: var(--primary, #0153A4);
     color: white;
-    border: none;
-    width: 2.75rem;
-    height: 2.75rem;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    transition: background 0.2s;
-
-    &:hover {
-      background: rgba(0, 0, 0, 0.85);
-    }
-  }
-
-  .nav-btn.prev {
-    left: 1rem;
-  }
-
-  .nav-btn.next {
-    right: 1rem;
+    font-weight: 800;
+    border-radius: 0.5rem;
+    text-decoration: none;
+    text-align: center;
+    margin-top: 0.5rem;
   }
 </style>
