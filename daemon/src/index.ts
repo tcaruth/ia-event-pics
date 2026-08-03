@@ -1,11 +1,15 @@
 import dotenv from 'dotenv';
 import minimist from 'minimist';
+import path from 'path';
+import fs from 'fs';
 import { createClient } from '@sanity/client';
 import type { BoothState, BoothMode } from './hal/types.js';
 import { MockCameraDriver, LibcameraDriver } from './hal/camera/libcamera.js';
 import { MockAudioDriver, AlsaAudioDriver } from './hal/audio/alsa.js';
 import { UniversalInputDriver } from './hal/gpio/keyboard-gpio.js';
+import { MockPrinterDriver, CupsPrinterDriver } from './hal/printer/cups-printer.js';
 import { BoothWebSocketServer } from './server/websocket.js';
+import { createCompositePhoto } from './compositor/sharp-compositor.js';
 
 dotenv.config();
 
@@ -24,7 +28,6 @@ console.log(` Event Target: ${eventSlug} | Booth: ${boothName}`);
 console.log(` Mode: ${isMock ? 'MOCK / DEV' : 'HARDWARE'}`);
 console.log(`===================================================`);
 
-// Initial State
 let currentState: BoothState = {
   mode: 'photo',
   status: 'idle',
@@ -38,12 +41,11 @@ let currentState: BoothState = {
   },
 };
 
-// Initialize WebSocket IPC Server
 const wsServer = new BoothWebSocketServer(currentState, 8080);
 
-// Initialize HAL Drivers
 const camera = isMock ? new MockCameraDriver() : new LibcameraDriver();
 const audio = isMock ? new MockAudioDriver() : new AlsaAudioDriver();
+const printer = isMock ? new MockPrinterDriver() : new CupsPrinterDriver();
 const inputs = new UniversalInputDriver();
 
 async function main() {
@@ -51,7 +53,6 @@ async function main() {
   await audio.init();
   await inputs.init();
 
-  // If Sanity credentials exist, sync event details
   if (SANITY_PROJECT_ID && SANITY_API_TOKEN) {
     const sanity = createClient({
       projectId: SANITY_PROJECT_ID,
@@ -94,8 +95,8 @@ async function main() {
     }
   }
 
-  // Register Input Triggers
   inputs.on('picture_trigger', () => handlePictureTrigger());
+  inputs.on('print_trigger', () => handlePrintTrigger(1));
   inputs.on('hook_off', () => handleHookOff());
   inputs.on('hook_on', () => handleHookOn());
 
@@ -108,23 +109,38 @@ async function handlePictureTrigger() {
   console.log('[Daemon] Picture trigger received!');
   wsServer.updateState({ status: 'countdown' });
 
-  // Simulate countdown & photo sequence
   setTimeout(async () => {
     wsServer.updateState({ status: 'recording' });
-    const photoPath = `./captures/${Date.now()}.jpg`;
-    await camera.capturePhoto(photoPath);
+    const rawPhotoPath = `./captures/raw_${Date.now()}.jpg`;
+
+    if (!fs.existsSync('./captures')) fs.mkdirSync('./captures');
+    await camera.capturePhoto(rawPhotoPath);
+
+    // Composite using Sharp
+    const compositePath = `./captures/composite_${Date.now()}.jpg`;
+    const templateXmlPath = path.join(process.cwd(), '../templates/allie-ryan/template.xml');
+
+    await createCompositePhoto({
+      templateXmlPath: fs.existsSync(templateXmlPath) ? templateXmlPath : undefined,
+      capturedPhotos: [rawPhotoPath],
+      qrUrl: `https://iaevent.pics/${currentState.activeEventSlug}`,
+      outputPath: compositePath,
+      backgroundColor: currentState.colors.surface || '#FFFFFF',
+    });
 
     wsServer.updateState({
       status: 'display',
-      latestCaptureUrl: photoPath,
+      latestCaptureUrl: compositePath,
       latestQrUrl: `https://iaevent.pics/${currentState.activeEventSlug}`,
     });
-
-    // Reset to idle after 10 seconds
-    setTimeout(() => {
-      wsServer.updateState({ status: 'idle' });
-    }, 10000);
   }, 3000);
+}
+
+async function handlePrintTrigger(copies: number = 1) {
+  if (!currentState.latestCaptureUrl) return;
+
+  console.log(`[Daemon] Print requested for ${copies} copy/copies`);
+  await printer.printImage(currentState.latestCaptureUrl, copies);
 }
 
 async function handleHookOff() {
