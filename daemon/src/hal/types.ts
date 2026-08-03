@@ -40,6 +40,7 @@ export interface AudioDriver {
   startRecording(options: AudioRecordingOptions): Promise<void>;
   stopRecording(): Promise<string>;
   generateWaveformMP4(audioPath: string, overlayPath: string, outputPath: string): Promise<string>;
+  generateBeepTone(outputPath: string): Promise<string>;
 }
 
 export type InputEvent = 'picture_trigger' | 'print_trigger' | 'hook_off' | 'hook_on';

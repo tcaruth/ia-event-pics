@@ -99,6 +99,24 @@ export class AlsaAudioDriver implements AudioDriver {
       child.on('error', (err) => reject(err));
     });
   }
+  async generateBeepTone(outputPath: string): Promise<string> {
+    console.log(`[AlsaAudioDriver] Generating 1000Hz 500ms sine wave beep -> ${outputPath}`);
+    const args = [
+      '-y',
+      '-f', 'lavfi',
+      '-i', 'sine=frequency=1000:duration=0.5',
+      outputPath
+    ];
+
+    return new Promise((resolve, reject) => {
+      const child = spawn('ffmpeg', args);
+      child.on('close', (code) => {
+        if (code === 0) resolve(outputPath);
+        else reject(new Error(`FFmpeg beep generation failed with code ${code}`));
+      });
+      child.on('error', (err) => reject(err));
+    });
+  }
 }
 
 /**
@@ -117,6 +135,9 @@ export class MockAudioDriver implements AudioDriver {
     return 'mock_audio_complete';
   }
   async generateWaveformMP4(audioPath: string, overlayPath: string, outputPath: string): Promise<string> {
+    return outputPath;
+  }
+  async generateBeepTone(outputPath: string): Promise<string> {
     return outputPath;
   }
 }

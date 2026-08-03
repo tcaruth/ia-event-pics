@@ -3,6 +3,7 @@
   import AttractScreen from './components/AttractScreen.svelte';
   import CountdownScreen from './components/CountdownScreen.svelte';
   import ResultScreen from './components/ResultScreen.svelte';
+  import AudioGuestbookScreen from './components/AudioGuestbookScreen.svelte';
 
   interface State {
     mode: string;
@@ -64,7 +65,14 @@
 </script>
 
 <main>
-  {#if state.status === 'idle'}
+  {#if state.mode === 'audio'}
+    <AudioGuestbookScreen
+      status={state.status}
+      eventTitle={state.eventTitle}
+      primaryColor={state.colors?.primary}
+      secondaryColor={state.colors?.secondary}
+    />
+  {:else if state.status === 'idle'}
     <AttractScreen
       eventTitle={state.eventTitle}
       primaryColor={state.colors?.primary}

@@ -11,6 +11,8 @@ import { MockPrinterDriver, CupsPrinterDriver } from './hal/printer/cups-printer
 import { BoothWebSocketServer } from './server/websocket.js';
 import { createCompositePhoto } from './compositor/sharp-compositor.js';
 
+import { PayphoneController } from './audio/payphone-controller.js';
+
 dotenv.config();
 
 const args = minimist(process.argv.slice(2));
@@ -47,6 +49,7 @@ const camera = isMock ? new MockCameraDriver() : new LibcameraDriver();
 const audio = isMock ? new MockAudioDriver() : new AlsaAudioDriver();
 const printer = isMock ? new MockPrinterDriver() : new CupsPrinterDriver();
 const inputs = new UniversalInputDriver();
+const payphone = new PayphoneController(audio);
 
 async function main() {
   await camera.init();
@@ -95,10 +98,20 @@ async function main() {
     }
   }
 
+  payphone.on('status_change', (status) => {
+    wsServer.updateState({ status });
+  });
+
+  payphone.on('voicemail_complete', async (recordedFile) => {
+    console.log('[Daemon] Generating visualizer MP4 for voicemail:', recordedFile);
+    const mp4Path = `./captures/voicemail_${Date.now()}.mp4`;
+    await audio.generateWaveformMP4(recordedFile, '', mp4Path);
+  });
+
   inputs.on('picture_trigger', () => handlePictureTrigger());
   inputs.on('print_trigger', () => handlePrintTrigger(1));
-  inputs.on('hook_off', () => handleHookOff());
-  inputs.on('hook_on', () => handleHookOn());
+  inputs.on('hook_off', () => payphone.handleHookOff());
+  inputs.on('hook_on', () => payphone.handleHookOn());
 
   console.log('[Daemon] Ready and listening for triggers!');
 }
