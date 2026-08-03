@@ -4,6 +4,7 @@
   import CountdownScreen from './components/CountdownScreen.svelte';
   import ResultScreen from './components/ResultScreen.svelte';
   import AudioGuestbookScreen from './components/AudioGuestbookScreen.svelte';
+  import VideoGuestbookScreen from './components/VideoGuestbookScreen.svelte';
 
   interface State {
     mode: string;
@@ -65,7 +66,19 @@
 </script>
 
 <main>
-  {#if state.mode === 'audio'}
+  {#if state.mode === 'video'}
+    <VideoGuestbookScreen
+      status={state.status}
+      eventTitle={state.eventTitle}
+      primaryColor={state.colors?.primary}
+      secondaryColor={state.colors?.secondary}
+      videoUrl={state.latestCaptureUrl}
+      onStartRecording={handleStart}
+      onStopRecording={handleDone}
+      onReRecord={handleStart}
+      onSubmit={handleDone}
+    />
+  {:else if state.mode === 'audio'}
     <AudioGuestbookScreen
       status={state.status}
       eventTitle={state.eventTitle}

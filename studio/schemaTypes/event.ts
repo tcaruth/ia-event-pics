@@ -194,12 +194,36 @@ export default defineType({
       type: 'string',
       options: {
         list: [
-          { title: '60 Seconds Fixed (Countdown)', value: 'fixed_60' },
+          { title: 'Set Duration Limit (Countdown)', value: 'set_duration' },
           { title: 'Unlimited (Count-up with 60s pulse indicator)', value: 'unlimited' },
         ],
         layout: 'radio',
       },
-      initialValue: 'fixed_60',
+      initialValue: 'set_duration',
+      group: 'event',
+      hidden: ({ document }) => document?.boothMode !== 'video',
+    }),
+    defineField({
+      name: 'videoSetDurationSeconds',
+      title: 'Video Set Duration (seconds)',
+      type: 'number',
+      initialValue: 60,
+      description: 'Maximum recording limit in seconds when Set Duration Mode is enabled.',
+      group: 'event',
+      hidden: ({ document }) => document?.boothMode !== 'video' || document?.videoDurationMode !== 'set_duration',
+    }),
+    defineField({
+      name: 'videoSubmitMode',
+      title: 'Video Submit Mode',
+      type: 'string',
+      options: {
+        list: [
+          { title: 'Review & Re-record Screen', value: 'review' },
+          { title: 'Auto-Submit Instantly', value: 'auto' },
+        ],
+        layout: 'radio',
+      },
+      initialValue: 'review',
       group: 'event',
       hidden: ({ document }) => document?.boothMode !== 'video',
     }),

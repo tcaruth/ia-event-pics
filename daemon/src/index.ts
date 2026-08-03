@@ -12,6 +12,7 @@ import { BoothWebSocketServer } from './server/websocket.js';
 import { createCompositePhoto } from './compositor/sharp-compositor.js';
 
 import { PayphoneController } from './audio/payphone-controller.js';
+import { VideoController } from './video/video-controller.js';
 
 dotenv.config();
 
@@ -50,6 +51,7 @@ const audio = isMock ? new MockAudioDriver() : new AlsaAudioDriver();
 const printer = isMock ? new MockPrinterDriver() : new CupsPrinterDriver();
 const inputs = new UniversalInputDriver();
 const payphone = new PayphoneController(audio);
+const videoController = new VideoController(camera, audio);
 
 async function main() {
   await camera.init();
@@ -100,6 +102,14 @@ async function main() {
 
   payphone.on('status_change', (status) => {
     wsServer.updateState({ status });
+  });
+
+  videoController.on('status_change', (data) => {
+    wsServer.updateState(data);
+  });
+
+  videoController.on('tick', (data) => {
+    wsServer.updateState(data);
   });
 
   payphone.on('voicemail_complete', async (recordedFile) => {
