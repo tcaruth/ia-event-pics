@@ -22,6 +22,7 @@ A custom-built photo gallery and distribution platform for an Iowa-based physica
 *   **Custom Batch Download:** Flexible ZIP generation for organizers to download selected photos or the entire event gallery, with options to include or exclude raw camera captures.
 *   **Batch Remote Printing:** Queue multiple selected photos directly to the physical photobooth printer from a sticky unified action toolbar.
 *   **Smooth View Transitions:** Native browser View Transitions API integration providing seamless morphing animations between gallery grid thumbnails and full-screen photo views.
+*   **Master Admin Hub (`/admin`) & Photo Template Builder (`/admin/templates`):** Master-password-protected hub with quick access to all event admin dashboards, public galleries, and the visual `pibooth` XML/JSON template designer (4×6 & 2×6 strips, presets, Sanity multi-drafts, raw capture proofs, shapes, static text with Google Fonts, and direct save-to-Sanity upload).
 
 ## 🛠️ Tech Stack
 

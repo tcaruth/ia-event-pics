@@ -162,6 +162,33 @@ export default defineType({
       }
     }),
     defineField({
+      name: 'templateDrafts',
+      title: 'Template Drafts',
+      type: 'array',
+      description: 'Editable template builder drafts (.draft.json) saved for this event.',
+      group: 'event',
+      of: [
+        {
+          type: 'file',
+          options: {
+            accept: '.json',
+          },
+          fields: [
+            defineField({
+              name: 'label',
+              title: 'Draft Name',
+              type: 'string',
+            }),
+            defineField({
+              name: 'savedAt',
+              title: 'Saved At',
+              type: 'datetime',
+            }),
+          ],
+        },
+      ],
+    }),
+    defineField({
       name: 'gallery',
       title: 'Image Gallery',
       group: 'event',
