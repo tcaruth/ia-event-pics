@@ -12,6 +12,7 @@ import {
 import { TEMPLATE_PRESETS, applyPresetToDoc } from './template-presets.js';
 import { groupConsecutiveImageRuns } from './image-optimize.js';
 import { serializeDraftFile, parseDraftFile } from './template-draft.js';
+import { normalizeLayerPatch, parseFlexibleTemplateJson } from './template-webmcp.js';
 
 describe('template-xml utilities', () => {
 	it('converts between mxGraph image strings and browser data URLs', () => {
@@ -156,5 +157,34 @@ describe('template-xml utilities', () => {
 		expect(labelLayer?.fontFamily).toBe('"Great Vibes", serif');
 		expect(labelLayer?.text).toBe('Allie & Ryan');
 		expect(labelLayer?.flipH).toBe(true);
+	});
+
+	it('normalizes WebMCP patch aliases and parses flat AI JSON layouts', () => {
+		const shapePatch = normalizeLayerPatch({ fill: '#08529d', stroke: '#a5c8e9', radius: 12 }, 'shape');
+		expect(shapePatch).toEqual({ fillColor: '#08529d', strokeColor: '#a5c8e9', borderRadius: 12 });
+
+		const labelPatch = normalizeLayerPatch({ color: '#ffffff', fontSize: 26 }, 'label');
+		expect(labelPatch).toEqual({ textColor: '#ffffff', fontSize: 26 });
+
+		const flat = parseFlexibleTemplateJson(
+			JSON.stringify({
+				pageWidth: 600,
+				pageHeight: 400,
+				dpi: 600,
+				layers: [
+					{ type: 'photo', value: '1', x: 30, y: 20, width: 540, height: 300 },
+					{ type: 'shape', name: 'Circle', shapeKind: 'ellipse', x: 250, y: 280, width: 100, height: 100, fill: '#08529d' },
+					{ type: 'label', name: 'WINTER', text: 'WINTER', x: 100, y: 340, width: 400, height: 50, fontFamily: 'Playfair Display', color: '#ffffff' }
+				]
+			})
+		);
+
+		expect(flat.kind).toBe('page');
+		if (flat.kind === 'page') {
+			expect(flat.pageWidth).toBe(600);
+			expect(flat.layers).toHaveLength(3);
+			expect(flat.layers[1].fillColor).toBe('#08529d');
+			expect(flat.layers[2].textColor).toBe('#ffffff');
+		}
 	});
 });

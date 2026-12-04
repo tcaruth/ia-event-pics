@@ -1,5 +1,6 @@
 <script>
 	import { TEMPLATE_PRESETS } from '$lib/template-presets.js';
+	import { AI_JSON_SCHEMA_PROMPT } from '$lib/template-webmcp.js';
 
 	/** @type {{
 	 *   open: boolean,
@@ -17,7 +18,8 @@
 	 *   onClose: () => void,
 	 *   onApplyPreset: (preset: import('$lib/template-presets.js').TemplatePreset, mode: 'new' | 'add') => void,
 	 *   onCloneEvent: (eventId: string, draftKey?: string) => void,
-	 *   onImportXmlFile: (file: File) => void
+	 *   onImportXmlFile: (file: File) => void,
+	 *   onImportJsonText?: (jsonText: string) => void
 	 * }} */
 	let {
 		open,
@@ -26,12 +28,25 @@
 		onClose,
 		onApplyPreset,
 		onCloneEvent,
-		onImportXmlFile
+		onImportXmlFile,
+		onImportJsonText
 	} = $props();
 
 	let activeTab = $state(/** @type {'presets' | 'events' | 'import'} */ ('presets'));
 	let eventSearch = $state('');
 	let isDraggingFile = $state(false);
+	let pastedJson = $state('');
+	let copiedPrompt = $state(false);
+
+	async function copyAiPrompt() {
+		try {
+			await navigator.clipboard.writeText(AI_JSON_SCHEMA_PROMPT);
+			copiedPrompt = true;
+			setTimeout(() => (copiedPrompt = false), 2200);
+		} catch {
+			// ignore
+		}
+	}
 
 	let eventsWithTemplates = $derived(
 		events
@@ -266,6 +281,40 @@
 							Choose .json or .xml File
 							<input type="file" accept=".xml,.json,text/xml,application/xml,application/json" onchange={handleFileChange} hidden />
 						</label>
+					</div>
+
+					<div class="paste-json-section">
+						<div class="paste-header">
+							<div>
+								<h4>Paste JSON Layout (AI / From Scratch)</h4>
+								<p>Paste a flat JSON layout or <code>.draft.json</code> generated in chat to load it in one click.</p>
+							</div>
+							<button class="btn-ghost-sm" onclick={copyAiPrompt}>
+								{copiedPrompt ? 'Copied Schema!' : 'Copy AI Schema Prompt'}
+							</button>
+						</div>
+						<textarea
+							class="paste-textarea"
+							rows="5"
+							bind:value={pastedJson}
+							placeholder={`{"pageWidth": 600, "pageHeight": 400, "dpi": 600, "layers": [...]}`}
+							data-testid="paste-json-textarea"
+						></textarea>
+						<div class="paste-footer">
+							<button
+								class="btn-primary-sm"
+								disabled={!pastedJson.trim()}
+								data-testid="btn-load-pasted-json"
+								onclick={() => {
+									if (pastedJson.trim()) {
+										onImportJsonText?.(pastedJson);
+										pastedJson = '';
+									}
+								}}
+							>
+								Load Pasted JSON
+							</button>
+						</div>
 					</div>
 				{/if}
 			</div>
@@ -637,5 +686,56 @@
 
 	.file-label {
 		display: inline-block;
+	}
+
+	.paste-json-section {
+		margin-top: 1.25rem;
+		padding-top: 1.25rem;
+		border-top: 1px solid #232c3d;
+		display: flex;
+		flex-direction: column;
+		gap: 0.65rem;
+	}
+
+	.paste-header {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: 1rem;
+	}
+
+	.paste-header h4 {
+		margin: 0;
+		font-size: 0.92rem;
+		color: #f8fafc;
+	}
+
+	.paste-header p {
+		margin: 0.2rem 0 0;
+		font-size: 0.78rem;
+		color: #94a3b8;
+	}
+
+	.paste-textarea {
+		width: 100%;
+		box-sizing: border-box;
+		background: #0b0e14;
+		border: 1px solid #2d3748;
+		border-radius: 10px;
+		padding: 0.7rem 0.85rem;
+		color: #e2e8f0;
+		font-size: 0.8rem;
+		font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+		resize: vertical;
+		outline: none;
+	}
+
+	.paste-textarea:focus {
+		border-color: #3b82f6;
+	}
+
+	.paste-footer {
+		display: flex;
+		justify-content: flex-end;
 	}
 </style>

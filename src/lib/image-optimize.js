@@ -608,34 +608,43 @@ function drawImageCoverCentered(ctx, img, w, h) {
 
 /**
  * Render a clean, print-cropped customer proof PNG Blob of the current page
- * (overflow clipped to exact print bounds, no selection handles or guides).
+ * (cropped to the 0.1" safe print area by default so it closely matches physical dye-sub output,
+ * with no selection handles or guides).
  *
  * @param {import('./template-xml.js').TemplatePage} page
  * @param {{
  *   samplePhotos?: Array<{ url: string }>,
  *   samplePhotoOffset?: number,
  *   showSamplePhotos?: boolean,
- *   pixelsPerUnit?: number
+ *   pixelsPerUnit?: number,
+ *   safeMargin?: number
  * }} [options]
  * @returns {Promise<Blob>}
  */
 export async function renderPageProofBlob(page, options = {}) {
-	const ppu = options.pixelsPerUnit ?? 2; // 1200x800 for 4x6, 400x1200 for 2x6 — crisp for email
+	const ppu = options.pixelsPerUnit ?? 2; // Crisp resolution for email proofs
+	const safeMargin = options.safeMargin ?? 10; // 0.1" inset matching the canvas safe-margin guide
 	const samplePhotos = options.samplePhotos || [];
 	const samplePhotoOffset = options.samplePhotoOffset || 0;
 	const showSamplePhotos = options.showSamplePhotos ?? true;
 
 	await ensureFontsReady(page.layers);
 
+	const cropW = Math.max(20, page.pageWidth - safeMargin * 2);
+	const cropH = Math.max(20, page.pageHeight - safeMargin * 2);
 	const canvas = document.createElement('canvas');
-	canvas.width = Math.round(page.pageWidth * ppu);
-	canvas.height = Math.round(page.pageHeight * ppu);
+	canvas.width = Math.round(cropW * ppu);
+	canvas.height = Math.round(cropH * ppu);
 	const ctx = canvas.getContext('2d');
 	if (!ctx) throw new Error('Could not initialize canvas for proof rendering');
 
-	// White print paper base (automatically clips all overhanging content to exact canvas bounds)
+	// White print paper base
 	ctx.fillStyle = '#ffffff';
 	ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+	// Shift coordinate origin by -safeMargin so only the safe print area is captured
+	ctx.save();
+	ctx.translate(-safeMargin * ppu, -safeMargin * ppu);
 
 	for (const layer of page.layers) {
 		if (layer.visible === false) continue;
@@ -701,6 +710,8 @@ export async function renderPageProofBlob(page, options = {}) {
 
 		ctx.restore();
 	}
+
+	ctx.restore();
 
 	return await new Promise((resolve, reject) => {
 		canvas.toBlob((blob) => {

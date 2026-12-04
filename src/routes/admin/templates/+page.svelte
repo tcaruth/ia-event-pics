@@ -20,6 +20,12 @@
 		serializeDraftFile,
 		parseDraftFile
 	} from '$lib/template-draft.js';
+	import {
+		summarizeLayer,
+		normalizeLayerPatch,
+		parseFlexibleTemplateJson,
+		registerTemplateEditorBridge
+	} from '$lib/template-webmcp.js';
 
 	let { data } = $props();
 
@@ -178,6 +184,131 @@
 		}
 		window.addEventListener('wheel', onWheel, { passive: false });
 		return () => window.removeEventListener('wheel', onWheel);
+	});
+
+	/**
+	 * Resolve a layer on the current page by exact id or case-insensitive name.
+	 * @param {string} idOrName
+	 */
+	function findLayerByIdOrName(idOrName) {
+		if (!idOrName) return null;
+		const exact = currentPage.layers.find((l) => l.id === idOrName);
+		if (exact) return exact;
+		const lower = idOrName.trim().toLowerCase();
+		return currentPage.layers.find((l) => (l.name || '').trim().toLowerCase() === lower) || null;
+	}
+
+	/**
+	 * Load either a full .draft.json or a flat single-page AI JSON layout onto the canvas.
+	 * @param {string | Record<string, any>} input
+	 */
+	function handleLoadTemplateJson(input) {
+		const res = parseFlexibleTemplateJson(input);
+		if (res.kind === 'full') {
+			doc = res.draft.doc;
+			currentPageIndex = Math.max(0, Math.min(7, res.draft.currentPageIndex ?? 2));
+			selectedLayerIds = [];
+			sourceLabel = res.draft.sourceLabel || 'Imported JSON Draft';
+			templateFilename = res.draft.templateFilename || templateFilename;
+			libraryOpen = false;
+			showToast('success', 'Loaded full JSON draft');
+			return { ok: true, mode: 'full', pageIndex: currentPageIndex };
+		}
+
+		updateCurrentPage((page) => ({
+			...page,
+			pageWidth: res.pageWidth,
+			pageHeight: res.pageHeight,
+			orientation: res.pageWidth > res.pageHeight ? 'landscape' : 'portrait',
+			dpi: res.dpi,
+			active: true,
+			layers: res.layers
+		}));
+		selectedLayerIds = [];
+		sourceLabel = 'AI / JSON Layout';
+		libraryOpen = false;
+		showToast('success', `Loaded JSON layout (${res.layers.length} layers)`);
+		return { ok: true, mode: 'page', layerCount: res.layers.length };
+	}
+
+	// Register WebMCP (document.modelContext / navigator.modelContext) + window.templateEditor API
+	$effect(() => {
+		return registerTemplateEditorBridge({
+			getState: () => ({
+				pageIndex: currentPageIndex,
+				pageName: currentPage.name,
+				pageWidth: currentPage.pageWidth,
+				pageHeight: currentPage.pageHeight,
+				dpi: currentPage.dpi,
+				selectedLayerIds,
+				activePages: activePages.map(({ page, idx }) => ({
+					index: idx,
+					name: page.name,
+					size: `${page.pageWidth}x${page.pageHeight}`,
+					captures: page.captures
+				})),
+				layers: currentPage.layers.map((l, idx) => summarizeLayer(l, idx))
+			}),
+			listLayers: () => currentPage.layers.map((l, idx) => summarizeLayer(l, idx)),
+			updateLayer: (idOrName, rawPatch) => {
+				const target = findLayerByIdOrName(idOrName);
+				if (!target) return { ok: false, error: `Layer "${idOrName}" not found` };
+				const patch = normalizeLayerPatch(rawPatch, target.type);
+				if (patch.fontFamily) ensureGoogleFontLoaded(patch.fontFamily);
+				updateLayer(target.id, patch);
+				const updated = { ...target, ...patch };
+				return { ok: true, layer: summarizeLayer(updated, currentPage.layers.findIndex((l) => l.id === target.id)) };
+			},
+			addLayer: (spec) => {
+				const parsed = parseFlexibleTemplateJson({
+					pageWidth: currentPage.pageWidth,
+					pageHeight: currentPage.pageHeight,
+					dpi: currentPage.dpi,
+					layers: [spec]
+				});
+				if (parsed.kind !== 'page' || !parsed.layers[0]) {
+					return { ok: false, error: 'Invalid layer specification' };
+				}
+				const newLayer = parsed.layers[0];
+				if (newLayer.type === 'label' && newLayer.fontFamily) {
+					ensureGoogleFontLoaded(newLayer.fontFamily);
+				}
+				updateCurrentPage((page) => ({
+					...page,
+					active: true,
+					layers: [...page.layers, newLayer]
+				}));
+				selectedLayerIds = [newLayer.id];
+				return { ok: true, layer: summarizeLayer(newLayer, currentPage.layers.length - 1) };
+			},
+			deleteLayer: (idOrName) => {
+				const target = findLayerByIdOrName(idOrName);
+				if (!target) return { ok: false, error: `Layer "${idOrName}" not found` };
+				deleteLayer(target.id);
+				return { ok: true, deletedId: target.id, name: target.name };
+			},
+			reorderLayers: (orderedIds) => {
+				if (!Array.isArray(orderedIds)) return { ok: false, error: 'orderedIds must be an array' };
+				updateCurrentPage((page) => {
+					const byId = new Map(page.layers.map((l) => [l.id, l]));
+					const reordered = [];
+					const used = new Set();
+					for (const id of orderedIds) {
+						const layer = byId.get(id);
+						if (layer && !used.has(id)) {
+							reordered.push(layer);
+							used.add(id);
+						}
+					}
+					for (const layer of page.layers) {
+						if (!used.has(layer.id)) reordered.push(layer);
+					}
+					return { ...page, active: true, layers: reordered };
+				});
+				return { ok: true, layers: currentPage.layers.map((l, idx) => summarizeLayer(l, idx)) };
+			},
+			loadTemplateJson: (json) => handleLoadTemplateJson(json)
+		});
 	});
 
 	// Hidden file inputs for image uploads
@@ -1498,7 +1629,7 @@
 				class="btn-secondary"
 				disabled={copyingProof}
 				onclick={handleCopyProof}
-				title="Copy a clean, cropped proof image to your clipboard to paste into an email"
+				title="Copy a clean proof image cropped to the 0.1″ print-safe area to paste into an email"
 			>
 				<span class="material-symbols-outlined">content_copy</span>
 				{copyingProof ? 'Copying...' : 'Copy Proof'}
@@ -1586,6 +1717,8 @@
 							class:dragging={layer.id === draggedLayerId}
 							class:drop-above={dropTargetLayerId === layer.id && dropTargetPos === 'above'}
 							class:drop-below={dropTargetLayerId === layer.id && dropTargetPos === 'below'}
+							data-testid="layer-item-{layer.id}"
+							aria-label="Layer: {layer.name}"
 							draggable="true"
 							ondragstart={(e) => handleLayerDragStart(e, layer.id)}
 							ondragover={(e) => handleLayerDragOver(e, layer.id)}
@@ -2143,6 +2276,8 @@
 								<input
 									type="text"
 									class="hex-input"
+									data-testid="layer-fill-input"
+									aria-label="Layer fill color hex"
 									value={selectedLayer.fillColor ?? '#ffffff'}
 									oninput={(e) => updateLayer(selectedLayer.id, { fillColor: e.currentTarget.value })}
 									placeholder="#ffffff"
@@ -2506,6 +2641,13 @@
 	onApplyPreset={handleApplyPreset}
 	onCloneEvent={handleCloneEvent}
 	onImportXmlFile={handleImportXmlFile}
+	onImportJsonText={(jsonText) => {
+		try {
+			handleLoadTemplateJson(jsonText);
+		} catch (err) {
+			showToast('error', `Invalid JSON: ${/** @type {Error} */ (err).message}`);
+		}
+	}}
 />
 
 <!-- Save to Sanity Modal -->
